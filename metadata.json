@@ -1,0 +1,6 @@
+{
+  "name": "Agent Kaiser",
+  "description": "Trợ lý lập trình AI di động tích hợp Gemini 3.5 Flash Lite, thực thi Python/Node/React trực tiếp, cấp phép thư mục, đồng bộ Git tự động và tạo Agent con.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,88 @@
+name: Build Agent Kaiser APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: 'URL máy chủ backend (tùy chọn, ví dụ: https://your-app.run.app)'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Prepare Capacitor Android project
+        env:
+          SERVER_URL: ${{ github.event.inputs.server_url || vars.AGENT_KAISER_SERVER_URL }}
+        run: |
+          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          if [ -n "$SERVER_URL" ]; then
+            node -e '
+              const fs = require("fs");
+              const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
+              cfg.server = { ...(cfg.server || {}), url: process.env.SERVER_URL, cleartext: false };
+              fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
+              console.log("Configured Capacitor server.url:", process.env.SERVER_URL);
+            '
+          fi
+          npx cap add android
+          npx cap sync android
+
+      - name: Build Android Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Collect APK into apk/ folder
+        run: |
+          mkdir -p apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk apk/Agent-Kaiser.apk
+          ls -lh apk/Agent-Kaiser.apk
+
+      - name: Upload Agent-Kaiser.apk artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Agent-Kaiser-APK
+          path: apk/Agent-Kaiser.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release (on tag push)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: apk/Agent-Kaiser.apk
