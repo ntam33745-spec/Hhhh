@@ -28,7 +28,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: '22'
-          cache: 'npm'
 
       - name: Setup Java 21
         uses: actions/setup-java@v4
@@ -40,7 +39,7 @@ jobs:
         uses: android-actions/setup-android@v3
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --legacy-peer-deps
 
       - name: Build web assets
         run: npm run build
@@ -49,17 +48,19 @@ jobs:
         env:
           SERVER_URL: ${{ github.event.inputs.server_url || vars.AGENT_KAISER_SERVER_URL }}
         run: |
-          npm install --no-save @capacitor/core @capacitor/cli @capacitor/android
+          npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
           if [ -n "$SERVER_URL" ]; then
-            node -e '
-              const fs = require("fs");
+            node --input-type=module -e '
+              import fs from "node:fs";
               const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
               cfg.server = { ...(cfg.server || {}), url: process.env.SERVER_URL, cleartext: false };
               fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2));
               console.log("Configured Capacitor server.url:", process.env.SERVER_URL);
             '
           fi
-          npx cap add android
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
           npx cap sync android
 
       - name: Build Android Debug APK
